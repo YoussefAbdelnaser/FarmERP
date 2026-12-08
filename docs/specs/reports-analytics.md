@@ -84,7 +84,9 @@ Month (default current) or custom date range; species (all / Buffalo / Cattle / 
    gained, and kg of feed per kg gained.
 5. **Other costs charged to the batch in the period** (vet, expenses, stock issues; see 4.4), then a reconciliation
    line: feed from daily feeding + other capitalised costs + transfers in − transfers out = the batch's
-   `LIVESTOCK` movement on its cost centre for the period.
+   `LIVESTOCK` movement on its cost centre for the period. **Decided 08/12/2026:** full roll-forward, i.e. cost at
+   start of period + animals bought + feed + other + transfers in − transfers out − cost released on sales and deaths
+   = cost at end of period per the ledger (purchases and sales also move the batch's livestock cost).
 
 **D. Excel:** sheet "Summary" (A + species subtotals), one sheet per batch (C1 to C5), sheet "Daily" with all
 batches in long format (date, species, batch, ingredient, planned kg, actual kg, cost) for pivoting.

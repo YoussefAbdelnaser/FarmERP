@@ -104,6 +104,48 @@ These rules are enforced in code (`src/core`) and, where marked **DB**, again by
 - **Land leases:** a lease records the tenant, feddans, yearly rent and dates. Billing rent creates a sale to the
   tenant as land rent income (2,000,000 EGP a year for the 110 rented-out feddans), optionally with the receipt.
 
+## Reports (Phase 5, from 08/12/2026)
+
+- Every report has its own page under `/reports/<key>` and needs `reports.view`. Filters (period, species, batch...)
+  are kept in the URL. Periods: this month (default), last month, this year or a custom range of up to 400 days.
+  Figures run to today; days after today are not shown.
+- **Comparison with the previous period** is like for like: a finished month is compared with the whole month before;
+  a month still in progress with the same days of the month before; a year with the same dates a year earlier; a custom
+  range of whole months with the same number of months before it; any other custom range with the same number of
+  days just before it.
+- Ledger figures in reports use VERIFIED entries only; when unverified entries exist in the period a note says how many.
+- Without `finance.view_amounts`, money is shown as "•••" on screen and money columns are left out of Excel and CSV
+  files completely. Exports are checked for permission again on the server.
+- Excel files store numbers as numbers (money 2 dp, kg 3 dp, unit costs 4 dp); Arabic files have right-to-left sheets
+  and Arabic headers. CSV files are UTF-8 with a byte-order mark so Excel shows Arabic.
+
+### Feed by batch and species (`/reports/feed`)
+
+- Feed figures come only from feeding runs (Daily feeding and "Fill past days"), never from journal lines. All feed is
+  recorded through Daily feeding and animals eat everything they are given (owner, 08/12/2026).
+- Several sessions on the same day are added together. A day with no feeding run is **Not recorded**, which is different
+  from a day fed 0 kg. A day where any feed's actual differs from its planned kg is highlighted.
+- **Planned kg** is what each feeding run stored as planned, so not-recorded days have no planned figure and the variance
+  shows how feeding differed from plan, not how many days are missing.
+- **Head-days** count every day the batch had animals: the run's head count on recorded days, the group membership count
+  on other days. **Per head per day** figures (kg, cost) divide by head-days on recorded days only, so a missing record is
+  never read as "ate nothing".
+- Batches appear for the days they had animals or feeding in the period (a batch sold out or transferred away mid-month
+  stops on its last day with animals). Species and farm totals are the sums of their batches.
+- **Plan in force:** phases of the batch's active plan that overlap the period, plus any older phase a feeding run in the
+  period used.
+- **Kg gained** per batch: for each animal, its last minus its first weigh-in while in the batch during the period (up to
+  the day after the period, i.e. the weigh-in on the 1st). Feed cost and kg of feed per kg gained are shown only when every
+  animal in the batch had weigh-ins at both ends, so feed and gain cover the same animals.
+- **Batch cost reconciliation** (owner, 08/12/2026, full roll-forward): cost at the start of the period + animals bought
+  + feed from daily feeding + other costs charged to the batch (vet, expenses, stock issued) + transfers in − transfers
+  out − cost released on sales and deaths = cost at the end of the period, which must equal the batch's livestock
+  account on its cost centre in the ledger to the piastre. Transfers move cost that is not split by feed type and are
+  listed as their own lines.
+- The batch page (`/livestock/groups/[id]`) shows the same feed section for the current month. The animal page splits
+  the animal's operating cost into feed by ingredient and other group costs, using the same equal share per head per day
+  as the cost per animal.
+
 ## Integrity and safety
 
 - Each workflow (purchase, feeding, sale, payment, payroll, import) runs in one SERIALIZABLE database
