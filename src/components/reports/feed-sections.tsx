@@ -32,7 +32,8 @@ const perHead = (v: Num, f: Fmt) => qtyText(v, f, 3);
 const intText = (v: number, f: Fmt) => new Intl.NumberFormat(tag(f.locale)).format(v);
 export const localName = (x: { name: string; nameAr: string | null }, f: Fmt) => (f.locale === "ar" && x.nameAr ? x.nameAr : x.name);
 
-const num = "text-end tabular-nums";
+// Numbers keep dir="ltr" (minus signs, separators); in RTL their cell still aligns with the header (left).
+const num = "text-end tabular-nums rtl:text-left";
 const signed = (v: Decimal | null | undefined) => (v && v.isNeg() ? "text-destructive" : undefined);
 
 export async function IngredientSummaryTable({ summary, ingredients, previous, f }: {
@@ -145,8 +146,8 @@ export async function PlanTable({ batch, ingredients, f }: { batch: BatchReport;
         {batch.phases.map((p) => (
           <tr key={p.id}>
             <TD><span className="font-medium">{p.name}</span> <span className="text-muted-foreground">· {p.planName}</span></TD>
-            <TD className="tabular-nums" dir="ltr">{formatDate(p.startDate)}</TD>
-            <TD className="tabular-nums" dir="ltr">{p.endDate ? formatDate(p.endDate) : t("openEnded")}</TD>
+            <TD className="tabular-nums rtl:text-right" dir="ltr">{formatDate(p.startDate)}</TD>
+            <TD className="tabular-nums rtl:text-right" dir="ltr">{p.endDate ? formatDate(p.endDate) : t("openEnded")}</TD>
             <TD className={num}>{p.feedingsPerDay}</TD>
             {ings.map((i) => {
               const it = p.items.find((x) => x.ingredientId === i.id);
@@ -173,7 +174,7 @@ export async function DailyGrid({ batch, ingredients, f, showPlanned }: { batch:
       <TBody>
         {batch.feed.days.map((day) => (
           <tr key={day.date.toISOString()} className={cn(day.deviates && "bg-warning/15")}>
-            <TD className="whitespace-nowrap tabular-nums" dir="ltr">{formatDate(day.date)}</TD>
+            <TD className="whitespace-nowrap tabular-nums rtl:text-right" dir="ltr">{formatDate(day.date)}</TD>
             <TD className={num}>{day.heads}</TD>
             {day.recorded ? (
               <>
@@ -258,8 +259,8 @@ export async function Reconciliation({ batch, f }: { batch: BatchReport; f: Fmt 
             <TBody>
               {batch.movements.map((m) => (
                 <tr key={`${m.number}-${m.kind}`}>
-                  <TD className="tabular-nums" dir="ltr">{formatDate(m.date)}</TD>
-                  <TD dir="ltr" className="text-start">{m.number}</TD>
+                  <TD className="tabular-nums rtl:text-right" dir="ltr">{formatDate(m.date)}</TD>
+                  <TD dir="ltr" className="text-start rtl:text-right">{m.number}</TD>
                   <TD><Badge className="me-1">{t(m.kind)}</Badge>{m.description}</TD>
                   <TD className={cn(num, signed(m.amount))} dir="ltr">{amountText(m.amount, f)}</TD>
                 </tr>

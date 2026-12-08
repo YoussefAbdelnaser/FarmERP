@@ -90,12 +90,12 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
               {animals.map((a) => (
                 <tr key={a.id}>
                   <TD><Link className="font-medium hover:underline" dir="ltr" href={`/livestock/${a.id}`}>{a.tag}</Link></TD>
-                  <TD className="tabular-nums" dir="ltr">{formatDate(a.purchaseDate)}</TD>
-                  <TD className="text-end tabular-nums" dir="ltr">{n(a.arrivalWeight)}</TD>
-                  <TD className="text-end tabular-nums" dir="ltr">{n(a.currentWeight)}</TD>
-                  <TD className="text-end tabular-nums" dir="ltr">{n(a.lifetimeAdg, 2)}</TD>
-                  <TD className="text-end tabular-nums" dir="ltr">{m(a.totalCost)}</TD>
-                  <TD className="text-end tabular-nums" dir="ltr">{m(a.estimatedValue)}</TD>
+                  <TD className="tabular-nums rtl:text-right" dir="ltr">{formatDate(a.purchaseDate)}</TD>
+                  <TD className="text-end tabular-nums rtl:text-left" dir="ltr">{n(a.arrivalWeight)}</TD>
+                  <TD className="text-end tabular-nums rtl:text-left" dir="ltr">{n(a.currentWeight)}</TD>
+                  <TD className="text-end tabular-nums rtl:text-left" dir="ltr">{n(a.lifetimeAdg, 2)}</TD>
+                  <TD className="text-end tabular-nums rtl:text-left" dir="ltr">{m(a.totalCost)}</TD>
+                  <TD className="text-end tabular-nums rtl:text-left" dir="ltr">{m(a.estimatedValue)}</TD>
                 </tr>
               ))}
             </TBody>

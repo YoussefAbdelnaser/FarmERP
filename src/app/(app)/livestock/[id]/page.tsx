@@ -89,16 +89,16 @@ export default async function AnimalPage({ params }: { params: Promise<{ id: str
         <CardHeader><CardTitle>{t("costBreakdown")}</CardTitle></CardHeader>
         <Table>
           <TBody>
-            <tr><TD>{t("acquisition")}</TD><TD /><TD className="text-end tabular-nums" dir="ltr">{m(row.acquisition)}</TD></tr>
+            <tr><TD>{t("acquisition")}</TD><TD /><TD className="text-end tabular-nums rtl:text-left" dir="ltr">{m(row.acquisition)}</TD></tr>
             {feed.map((x) => (
               <tr key={x.ingredientId}>
                 <TD>{t("feedCost", { name: locale === "ar" && x.nameAr ? x.nameAr : x.name })}</TD>
-                <TD className="text-end tabular-nums text-muted-foreground" dir="ltr">{t("feedKg", { kg: n(x.kg, 1) })}</TD>
-                <TD className="text-end tabular-nums" dir="ltr">{m(x.cost)}</TD>
+                <TD className="text-end tabular-nums text-muted-foreground rtl:text-left" dir="ltr">{t("feedKg", { kg: n(x.kg, 1) })}</TD>
+                <TD className="text-end tabular-nums rtl:text-left" dir="ltr">{m(x.cost)}</TD>
               </tr>
             ))}
-            <tr><TD>{t("otherCost")}</TD><TD /><TD className="text-end tabular-nums" dir="ltr">{m(otherCost)}</TD></tr>
-            <tr className="bg-muted/40 font-semibold"><TD>{t("totalCost")}</TD><TD /><TD className="text-end tabular-nums" dir="ltr">{m(row.totalCost)}</TD></tr>
+            <tr><TD>{t("otherCost")}</TD><TD /><TD className="text-end tabular-nums rtl:text-left" dir="ltr">{m(otherCost)}</TD></tr>
+            <tr className="bg-muted/40 font-semibold"><TD>{t("totalCost")}</TD><TD /><TD className="text-end tabular-nums rtl:text-left" dir="ltr">{m(row.totalCost)}</TD></tr>
           </TBody>
         </Table>
         <p className="p-4 pt-2 text-xs text-muted-foreground">{t("splitNote")}</p>
