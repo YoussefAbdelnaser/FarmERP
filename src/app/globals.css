@@ -92,3 +92,13 @@
     font-feature-settings: "tnum" 1; /* tabular numbers for money columns */
   }
 }
+
+/* Print (reports): A4 landscape, no app chrome, full-width tables, header rows repeated on each page. */
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  html, html.dark { color-scheme: light; }
+  body { background: white; color: black; font-size: 11px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .overflow-x-auto { overflow: visible !important; }
+  thead { display: table-header-group; }
+  tr, dl { break-inside: avoid; }
+}

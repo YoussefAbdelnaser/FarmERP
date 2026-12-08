@@ -14,8 +14,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   const t = await getTranslations("common");
   return (
     <div className="min-h-screen">
-      <div className="lg:ps-60">
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background px-4">
+      <div className="lg:ps-60 print:ps-0">
+        <header className="sticky top-0 z-20 flex h-14 print:hidden items-center gap-2 border-b bg-background px-4">
           <Sidebar allowed={[...user.permissions]} farmName={farm?.name ?? "Farm"} />
           <div className="flex-1" />
           <span className="hidden text-sm text-muted-foreground sm:inline">{user.name}</span>
@@ -25,7 +25,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             <Button variant="ghost" size="icon" type="submit" aria-label={t("signOut")} title={t("signOut")}><LogOut /></Button>
           </form>
         </header>
-        <main className="mx-auto max-w-[1400px] p-4 lg:p-6">{children}</main>
+        <main className="mx-auto max-w-[1400px] p-4 lg:p-6 print:max-w-none print:p-0">{children}</main>
       </div>
     </div>
   );
