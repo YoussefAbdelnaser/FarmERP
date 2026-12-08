@@ -1,0 +1,1699 @@
+// Farm ERP database schema.
+//
+// Conventions (see docs/business-rules.md):
+// - Money: Decimal(14,2) EGP. Unit costs/prices: Decimal(14,4). Quantities and weights: Decimal(14,3)
+//   in the item's base unit (kg for weights and feed). Areas: Decimal(14,2) square metres.
+// - Posted financial documents are immutable. Corrections are made with reversals, never edits/deletes.
+// - Master data uses soft deletion (deletedAt). Transactions never use deletedAt.
+// - Every journal entry points back to its source document (sourceType + sourceId).
+// - One installation manages one farm (the Farm row holds its profile).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+enum CashAccountKind {
+  CASH
+  BANK
+  INSTAPAY
+  MOBILE_WALLET
+}
+
+enum DocumentStatus {
+  DRAFT
+  POSTED
+  REVERSED
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  VERIFIED
+}
+
+enum ValueBasis {
+  ACTUAL
+  ESTIMATED
+  PROJECTED
+}
+
+enum SourceType {
+  OPENING_BALANCE
+  PURCHASE
+  SALE
+  PAYMENT
+  EXPENSE
+  INVENTORY_ADJUSTMENT
+  INVENTORY_TRANSFER
+  INVENTORY_CONSUMPTION
+  FEEDING_RUN
+  VET_EVENT
+  PAYROLL_RUN
+  DEPRECIATION
+  ANIMAL_DEATH
+  FIELD_OPERATION
+  HARVEST
+  LAND_LEASE
+  ANIMAL_TRANSFER
+  MANUAL_JOURNAL
+  REVERSAL
+}
+
+enum UnitOfMeasure {
+  KG
+  TON
+  GRAM
+  LITER
+  MILLILITER
+  PIECE
+  BAG
+  BOX
+  DOSE
+  BOTTLE
+  METER
+  SQUARE_METER
+  HOUR
+}
+
+enum InventoryTxnType {
+  OPENING
+  PURCHASE_RECEIPT
+  CONSUMPTION
+  FEEDING
+  VET_USE
+  FIELD_USE
+  TRANSFER
+  ADJUSTMENT
+  RETURN_TO_SUPPLIER
+  DAMAGE_LOSS
+  STOCK_COUNT
+  SALE_ISSUE
+}
+
+enum Sex {
+  MALE
+  FEMALE
+}
+
+enum AnimalStatus {
+  ACTIVE
+  SOLD
+  DECEASED
+  TRANSFERRED_OUT
+}
+
+enum AnimalGroupStatus {
+  ACTIVE
+  CLOSED
+}
+
+enum WeighMethod {
+  SCALE
+  ESTIMATE
+}
+
+enum CostCenterKind {
+  ANIMAL_GROUP
+  ANIMAL
+  PLOT
+  CROP_SEASON
+  TREE_PLANTATION
+  GENERAL
+}
+
+enum PurchaseLineKind {
+  INVENTORY
+  LIVESTOCK
+  EXPENSE
+  FIXED_ASSET
+}
+
+enum SaleLineKind {
+  LIVESTOCK
+  INVENTORY
+  CROP
+  FRUIT
+  LAND_RENT
+  OTHER
+}
+
+enum PaymentDirection {
+  IN
+  OUT
+}
+
+enum PartyType {
+  SUPPLIER
+  CUSTOMER
+  EMPLOYEE
+  OWNER
+  OTHER
+}
+
+enum VetEventType {
+  VACCINATION
+  DEWORMING
+  EXAMINATION
+  TREATMENT
+  DISEASE
+  MORTALITY
+  OTHER
+}
+
+enum PlantingStatus {
+  PLANNED
+  GROWING
+  HARVESTED
+  FAILED
+}
+
+enum LeaseFrequency {
+  MONTHLY
+  QUARTERLY
+  SEMI_ANNUAL
+  ANNUAL
+}
+
+enum DepreciationMethod {
+  STRAIGHT_LINE
+}
+
+enum FixedAssetStatus {
+  IN_USE
+  DISPOSED
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LEAVE
+  HALF_DAY
+}
+
+enum NotificationSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum ImportStatus {
+  VALIDATING
+  NEEDS_FIXES
+  READY
+  COMMITTED
+  CANCELLED
+}
+
+// ───────────────────────── Identity and access ─────────────────────────
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  email        String    @unique
+  name         String
+  passwordHash String
+  locale       String    @default("en")
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    DateTime?
+
+  roles         UserRole[]
+  sessions      Session[]
+  auditLogs     AuditLog[]
+  notifications Notification[]
+
+  @@map("users")
+}
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  key         String   @unique
+  name        String
+  description String?
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String @id @default(uuid()) @db.Uuid
+  key         String @unique // e.g. "inventory.adjust"
+  module      String
+  description String
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @db.Uuid
+  permissionId String @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId String @db.Uuid
+  roleId String @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  tokenHash  String   @unique
+  userId     String   @db.Uuid
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  userAgent  String?
+  ip         String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+// ───────────────────────── Organisation and settings ─────────────────────────
+
+model Farm {
+  id                   String   @id @default(uuid()) @db.Uuid
+  name                 String
+  nameAr               String?
+  location             String?
+  totalAreaM2          Decimal? @db.Decimal(14, 2)
+  soilDescription      String?
+  irrigationNotes      String?
+  currency             String   @default("EGP")
+  timezone             String   @default("Africa/Cairo")
+  recordsStartDate     DateTime @db.Date
+  fiscalYearStartMonth Int      @default(1)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@map("farms")
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}
+
+model NumberSequence {
+  key       String @id // e.g. "PUR-2026"
+  nextValue Int    @default(1)
+
+  @@map("number_sequences")
+}
+
+model FiscalPeriod {
+  id         String    @id @default(uuid()) @db.Uuid
+  year       Int
+  month      Int
+  startDate  DateTime  @db.Date
+  endDate    DateTime  @db.Date
+  closedAt   DateTime?
+  closedById String?   @db.Uuid
+
+  @@unique([year, month])
+  @@map("fiscal_periods")
+}
+
+// ───────────────────────────── Parties ─────────────────────────────
+
+model Supplier {
+  id        String    @id @default(uuid()) @db.Uuid
+  code      String    @unique
+  name      String
+  nameAr    String?
+  category  String?
+  phone     String?
+  email     String?
+  address   String?
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  purchases    Purchase[]
+  payments     Payment[]
+  journalLines JournalLine[]
+  items        InventoryItem[]
+  animals      Animal[]
+  expenses     Expense[]
+
+  @@map("suppliers")
+}
+
+model Customer {
+  id        String    @id @default(uuid()) @db.Uuid
+  code      String    @unique
+  name      String
+  nameAr    String?
+  category  String?
+  phone     String?
+  email     String?
+  address   String?
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  sales        Sale[]
+  payments     Payment[]
+  journalLines JournalLine[]
+  leases       LandLease[]
+
+  @@map("customers")
+}
+
+// ───────────────────────────── Land ─────────────────────────────
+
+model Field {
+  id        String    @id @default(uuid()) @db.Uuid
+  code      String    @unique
+  name      String
+  areaM2    Decimal   @db.Decimal(14, 2)
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  plots Plot[]
+
+  @@map("fields")
+}
+
+model Plot {
+  id               String    @id @default(uuid()) @db.Uuid
+  code             String    @unique
+  name             String
+  fieldId          String    @db.Uuid
+  areaM2           Decimal   @db.Decimal(14, 2)
+  soilType         String?
+  irrigationMethod String?
+  notes            String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  deletedAt        DateTime?
+
+  field               Field                @relation(fields: [fieldId], references: [id], onDelete: Restrict)
+  soilTests           SoilTest[]
+  irrigationSchedules IrrigationSchedule[]
+  cropSeasons         CropSeason[]
+  treePlantations     TreePlantation[]
+  operations          FieldOperation[]
+  leases              LandLeasePlot[]
+  costCenter          CostCenter?
+
+  @@index([fieldId])
+  @@map("plots")
+}
+
+model SoilTest {
+  id         String   @id @default(uuid()) @db.Uuid
+  plotId     String   @db.Uuid
+  testDate   DateTime @db.Date
+  ph         Decimal? @db.Decimal(5, 2)
+  ecDsM      Decimal? @db.Decimal(8, 3) // salinity, dS/m
+  caco3Pct   Decimal? @db.Decimal(6, 3) // calcareous content
+  organicPct Decimal? @db.Decimal(6, 3)
+  nPpm       Decimal? @db.Decimal(10, 3)
+  pPpm       Decimal? @db.Decimal(10, 3)
+  kPpm       Decimal? @db.Decimal(10, 3)
+  lab        String?
+  notes      String?
+  createdAt  DateTime @default(now())
+
+  plot Plot @relation(fields: [plotId], references: [id], onDelete: Restrict)
+
+  @@index([plotId, testDate])
+  @@map("soil_tests")
+}
+
+model IrrigationSchedule {
+  id            String    @id @default(uuid()) @db.Uuid
+  plotId        String    @db.Uuid
+  method        String
+  frequencyDays Int?
+  startDate     DateTime  @db.Date
+  endDate       DateTime? @db.Date
+  notes         String?
+  createdAt     DateTime  @default(now())
+
+  plot Plot @relation(fields: [plotId], references: [id], onDelete: Restrict)
+
+  @@map("irrigation_schedules")
+}
+
+model Crop {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String    @unique
+  nameAr      String?
+  isPerennial Boolean   @default(false)
+  deletedAt   DateTime?
+
+  seasons     CropSeason[]
+  plantations TreePlantation[]
+
+  @@map("crops")
+}
+
+model CropSeason {
+  id                  String         @id @default(uuid()) @db.Uuid
+  code                String         @unique
+  plotId              String         @db.Uuid
+  cropId              String         @db.Uuid
+  variety             String?
+  plantedAreaM2       Decimal        @db.Decimal(14, 2)
+  plantingDate        DateTime?      @db.Date
+  expectedHarvestDate DateTime?      @db.Date
+  status              PlantingStatus @default(PLANNED)
+  notes               String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  plot       Plot             @relation(fields: [plotId], references: [id], onDelete: Restrict)
+  crop       Crop             @relation(fields: [cropId], references: [id], onDelete: Restrict)
+  operations FieldOperation[]
+  harvests   Harvest[]
+  costCenter CostCenter?
+
+  @@index([plotId])
+  @@map("crop_seasons")
+}
+
+model TreePlantation {
+  id                String    @id @default(uuid()) @db.Uuid
+  code              String    @unique
+  plotId            String    @db.Uuid
+  cropId            String    @db.Uuid
+  variety           String
+  treeCount         Int
+  plantingDate      DateTime? @db.Date
+  estimatedAgeYears Decimal?  @db.Decimal(5, 1)
+  healthCondition   String?
+  notes             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+
+  plot       Plot        @relation(fields: [plotId], references: [id], onDelete: Restrict)
+  crop       Crop        @relation(fields: [cropId], references: [id], onDelete: Restrict)
+  harvests   Harvest[]
+  costCenter CostCenter?
+
+  @@map("tree_plantations")
+}
+
+model FieldOperation {
+  id             String         @id @default(uuid()) @db.Uuid
+  plotId         String         @db.Uuid
+  cropSeasonId   String?        @db.Uuid
+  operationType  String // ploughing, fertilizing, spraying, irrigation, harvesting...
+  operationDate  DateTime       @db.Date
+  description    String?
+  laborCost      Decimal        @default(0) @db.Decimal(14, 2)
+  status         DocumentStatus @default(DRAFT)
+  inventoryTxnId String?        @unique @db.Uuid
+  journalEntryId String?        @unique @db.Uuid
+  createdAt      DateTime       @default(now())
+  createdById    String?        @db.Uuid
+
+  plot         Plot                  @relation(fields: [plotId], references: [id], onDelete: Restrict)
+  cropSeason   CropSeason?           @relation(fields: [cropSeasonId], references: [id], onDelete: Restrict)
+  inventoryTxn InventoryTransaction? @relation(fields: [inventoryTxnId], references: [id])
+  journalEntry JournalEntry?         @relation(fields: [journalEntryId], references: [id])
+
+  @@index([plotId, operationDate])
+  @@map("field_operations")
+}
+
+model Harvest {
+  id               String         @id @default(uuid()) @db.Uuid
+  cropSeasonId     String?        @db.Uuid
+  treePlantationId String?        @db.Uuid
+  harvestDate      DateTime       @db.Date
+  quantity         Decimal        @db.Decimal(14, 3)
+  unit             UnitOfMeasure
+  notes            String?
+  status           DocumentStatus @default(DRAFT)
+  createdAt        DateTime       @default(now())
+
+  cropSeason     CropSeason?     @relation(fields: [cropSeasonId], references: [id], onDelete: Restrict)
+  treePlantation TreePlantation? @relation(fields: [treePlantationId], references: [id], onDelete: Restrict)
+
+  @@map("harvests")
+}
+
+model LandLease {
+  id         String         @id @default(uuid()) @db.Uuid
+  code       String         @unique
+  tenantId   String         @db.Uuid
+  areaM2     Decimal        @db.Decimal(14, 2)
+  startDate  DateTime       @db.Date
+  endDate    DateTime       @db.Date
+  rentAmount Decimal        @db.Decimal(14, 2) // per period
+  frequency  LeaseFrequency
+  notes      String?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  tenant Customer        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  plots  LandLeasePlot[]
+
+  @@map("land_leases")
+}
+
+model LandLeasePlot {
+  leaseId String @db.Uuid
+  plotId  String @db.Uuid
+
+  lease LandLease @relation(fields: [leaseId], references: [id], onDelete: Cascade)
+  plot  Plot      @relation(fields: [plotId], references: [id], onDelete: Restrict)
+
+  @@id([leaseId, plotId])
+  @@map("land_lease_plots")
+}
+
+// ───────────────────────────── Inventory ─────────────────────────────
+
+model InventoryCategory {
+  id                   String    @id @default(uuid()) @db.Uuid
+  key                  String    @unique
+  name                 String
+  nameAr               String?
+  inventoryAccountId   String    @db.Uuid // asset account holding this category's stock value
+  consumptionAccountId String?   @db.Uuid // default expense account when consumed for general use
+  isFeed               Boolean   @default(false)
+  isMedicine           Boolean   @default(false)
+  isAsset              Boolean   @default(false)
+  deletedAt            DateTime?
+
+  inventoryAccount   Account         @relation("CategoryInventoryAccount", fields: [inventoryAccountId], references: [id])
+  consumptionAccount Account?        @relation("CategoryConsumptionAccount", fields: [consumptionAccountId], references: [id])
+  items              InventoryItem[]
+
+  @@map("inventory_categories")
+}
+
+model StorageLocation {
+  id        String    @id @default(uuid()) @db.Uuid
+  code      String    @unique
+  name      String
+  isDefault Boolean   @default(false)
+  deletedAt DateTime?
+
+  balances StockBalance[]
+  lines    InventoryTransactionLine[]
+  lots     InventoryLot[]
+
+  @@map("storage_locations")
+}
+
+model InventoryItem {
+  id                String        @id @default(uuid()) @db.Uuid
+  sku               String        @unique
+  name              String
+  nameAr            String?
+  description       String?
+  categoryId        String        @db.Uuid
+  unit              UnitOfMeasure
+  minStock          Decimal       @default(0) @db.Decimal(14, 3)
+  lastPurchasePrice Decimal?      @db.Decimal(14, 4)
+  defaultSupplierId String?       @db.Uuid
+  tracksExpiry      Boolean       @default(false)
+  isActive          Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  deletedAt         DateTime?
+
+  category        InventoryCategory          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  defaultSupplier Supplier?                  @relation(fields: [defaultSupplierId], references: [id])
+  balances        StockBalance[]
+  lines           InventoryTransactionLine[]
+  lots            InventoryLot[]
+  feedIngredient  FeedIngredient?
+  medication      Medication?
+  purchaseLines   PurchaseLine[]
+  saleLines       SaleLine[]
+
+  @@index([categoryId])
+  @@map("inventory_items")
+}
+
+/// Current stock per item and location. Updated only by the inventory engine, inside the same
+/// transaction as the inventory_transaction_lines that change it (weighted average cost).
+model StockBalance {
+  itemId     String   @db.Uuid
+  locationId String   @db.Uuid
+  quantity   Decimal  @default(0) @db.Decimal(14, 3)
+  avgCost    Decimal  @default(0) @db.Decimal(14, 4)
+  totalValue Decimal  @default(0) @db.Decimal(14, 2)
+  updatedAt  DateTime @updatedAt
+
+  item     InventoryItem   @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  location StorageLocation @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  @@id([itemId, locationId])
+  @@map("stock_balances")
+}
+
+model InventoryLot {
+  id         String    @id @default(uuid()) @db.Uuid
+  itemId     String    @db.Uuid
+  locationId String    @db.Uuid
+  lotNumber  String
+  expiryDate DateTime? @db.Date
+  quantity   Decimal   @default(0) @db.Decimal(14, 3)
+  createdAt  DateTime  @default(now())
+
+  item     InventoryItem              @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  location StorageLocation            @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  lines    InventoryTransactionLine[]
+
+  @@unique([itemId, locationId, lotNumber])
+  @@index([expiryDate])
+  @@map("inventory_lots")
+}
+
+model InventoryTransaction {
+  id           String           @id @default(uuid()) @db.Uuid
+  number       String           @unique
+  type         InventoryTxnType
+  txnDate      DateTime         @db.Date
+  sourceType   SourceType
+  sourceId     String?          @db.Uuid
+  notes        String?
+  reversalOfId String?          @unique @db.Uuid
+  createdAt    DateTime         @default(now())
+  createdById  String?          @db.Uuid
+
+  lines          InventoryTransactionLine[]
+  reversalOf     InventoryTransaction?      @relation("InventoryReversal", fields: [reversalOfId], references: [id])
+  reversedBy     InventoryTransaction?      @relation("InventoryReversal")
+  feedingRun     FeedingRun?
+  fieldOperation FieldOperation?
+  vetEvent       VetEvent?
+
+  @@index([txnDate])
+  @@index([sourceType, sourceId])
+  @@map("inventory_transactions")
+}
+
+model InventoryTransactionLine {
+  id                     String  @id @default(uuid()) @db.Uuid
+  transactionId          String  @db.Uuid
+  itemId                 String  @db.Uuid
+  locationId             String  @db.Uuid
+  lotId                  String? @db.Uuid
+  quantity               Decimal @db.Decimal(14, 3) // + in, - out
+  unitCost               Decimal @db.Decimal(14, 4) // receipts: purchase cost incl. landed cost; issues: avg cost at time of issue
+  totalCost              Decimal @db.Decimal(14, 2) // signed
+  balanceQtyAfter        Decimal @db.Decimal(14, 3)
+  avgCostAfter           Decimal @db.Decimal(14, 4)
+  negativeOverrideReason String?
+  costCenterId           String? @db.Uuid
+
+  transaction InventoryTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  item        InventoryItem        @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  location    StorageLocation      @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  lot         InventoryLot?        @relation(fields: [lotId], references: [id])
+  costCenter  CostCenter?          @relation(fields: [costCenterId], references: [id])
+
+  @@index([itemId, locationId])
+  @@index([transactionId])
+  @@map("inventory_transaction_lines")
+}
+
+// ───────────────────────────── Feed ─────────────────────────────
+
+model FeedIngredient {
+  id              String   @id @default(uuid()) @db.Uuid
+  itemId          String   @unique @db.Uuid
+  dryMatterPct    Decimal? @db.Decimal(6, 3)
+  crudeProteinPct Decimal? @db.Decimal(6, 3)
+  energyMcalPerKg Decimal? @db.Decimal(8, 4) // metabolisable energy, Mcal/kg DM
+  tdnPct          Decimal? @db.Decimal(6, 3)
+  notes           String?
+
+  item      InventoryItem          @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  planItems FeedingPlanPhaseItem[]
+  runLines  FeedingRunLine[]
+
+  @@map("feed_ingredients")
+}
+
+model FeedingPlan {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String
+  groupId   String    @db.Uuid
+  startDate DateTime  @db.Date
+  endDate   DateTime? @db.Date
+  isActive  Boolean   @default(true)
+  notes     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  group  AnimalGroup        @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  phases FeedingPlanPhase[]
+
+  @@index([groupId])
+  @@map("feeding_plans")
+}
+
+model FeedingPlanPhase {
+  id             String    @id @default(uuid()) @db.Uuid
+  planId         String    @db.Uuid
+  sequence       Int
+  name           String
+  startDate      DateTime  @db.Date
+  endDate        DateTime? @db.Date
+  feedingsPerDay Int       @default(2)
+
+  plan  FeedingPlan            @relation(fields: [planId], references: [id], onDelete: Cascade)
+  items FeedingPlanPhaseItem[]
+  runs  FeedingRun[]
+
+  @@unique([planId, sequence])
+  @@map("feeding_plan_phases")
+}
+
+model FeedingPlanPhaseItem {
+  id               String  @id @default(uuid()) @db.Uuid
+  phaseId          String  @db.Uuid
+  ingredientId     String  @db.Uuid
+  qtyPerHeadPerDay Decimal @db.Decimal(14, 3) // kg
+
+  phase      FeedingPlanPhase @relation(fields: [phaseId], references: [id], onDelete: Cascade)
+  ingredient FeedIngredient   @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+
+  @@unique([phaseId, ingredientId])
+  @@map("feeding_plan_phase_items")
+}
+
+/// One day's (or one session's) feeding of a group. Planned vs actual quantities per ingredient.
+/// Posting deducts inventory and capitalises the cost into the group's cost centre.
+model FeedingRun {
+  id             String         @id @default(uuid()) @db.Uuid
+  groupId        String         @db.Uuid
+  phaseId        String?        @db.Uuid
+  feedDate       DateTime       @db.Date
+  session        String         @default("DAY")
+  headCount      Int
+  status         DocumentStatus @default(DRAFT)
+  inventoryTxnId String?        @unique @db.Uuid
+  journalEntryId String?        @unique @db.Uuid
+  notes          String?
+  createdAt      DateTime       @default(now())
+  createdById    String?        @db.Uuid
+
+  group        AnimalGroup           @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  phase        FeedingPlanPhase?     @relation(fields: [phaseId], references: [id])
+  inventoryTxn InventoryTransaction? @relation(fields: [inventoryTxnId], references: [id])
+  journalEntry JournalEntry?         @relation(fields: [journalEntryId], references: [id])
+  lines        FeedingRunLine[]
+
+  @@unique([groupId, feedDate, session])
+  @@map("feeding_runs")
+}
+
+model FeedingRunLine {
+  id           String   @id @default(uuid()) @db.Uuid
+  runId        String   @db.Uuid
+  ingredientId String   @db.Uuid
+  plannedQty   Decimal  @db.Decimal(14, 3)
+  actualQty    Decimal  @db.Decimal(14, 3)
+  unitCost     Decimal? @db.Decimal(14, 4)
+  totalCost    Decimal? @db.Decimal(14, 2)
+
+  run        FeedingRun     @relation(fields: [runId], references: [id], onDelete: Cascade)
+  ingredient FeedIngredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+
+  @@unique([runId, ingredientId])
+  @@map("feeding_run_lines")
+}
+
+// ───────────────────────────── Livestock ─────────────────────────────
+
+model Species {
+  id        String    @id @default(uuid()) @db.Uuid
+  key       String    @unique // buffalo, cattle, sheep, goat, other
+  name      String
+  nameAr    String?
+  deletedAt DateTime?
+
+  breeds       Breed[]
+  groups       AnimalGroup[]
+  animals      Animal[]
+  marketPrices MarketPrice[]
+
+  @@map("species")
+}
+
+model Breed {
+  id        String    @id @default(uuid()) @db.Uuid
+  speciesId String    @db.Uuid
+  name      String
+  nameAr    String?
+  deletedAt DateTime?
+
+  species Species  @relation(fields: [speciesId], references: [id], onDelete: Restrict)
+  animals Animal[]
+
+  @@unique([speciesId, name])
+  @@map("breeds")
+}
+
+/// Manually maintained market price per kg live weight (word of mouth). Always an ESTIMATED value.
+model MarketPrice {
+  id            String   @id @default(uuid()) @db.Uuid
+  speciesId     String   @db.Uuid
+  effectiveDate DateTime @db.Date
+  pricePerKg    Decimal  @db.Decimal(14, 4)
+  source        String?
+  createdAt     DateTime @default(now())
+
+  species Species @relation(fields: [speciesId], references: [id], onDelete: Restrict)
+
+  @@unique([speciesId, effectiveDate])
+  @@map("market_prices")
+}
+
+model AnimalGroup {
+  id                 String            @id @default(uuid()) @db.Uuid
+  code               String            @unique
+  name               String
+  speciesId          String            @db.Uuid
+  status             AnimalGroupStatus @default(ACTIVE)
+  startDate          DateTime          @db.Date
+  projectedSaleDate  DateTime?         @db.Date
+  expectedPricePerKg Decimal?          @db.Decimal(14, 4)
+  notes              String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  deletedAt          DateTime?
+
+  species      Species                 @relation(fields: [speciesId], references: [id], onDelete: Restrict)
+  memberships  AnimalGroupMembership[]
+  animals      Animal[]                @relation("CurrentGroup")
+  feedingPlans FeedingPlan[]
+  feedingRuns  FeedingRun[]
+  vetEvents    VetEvent[]
+  costCenter   CostCenter?
+  scenarios    Scenario[]
+
+  @@map("animal_groups")
+}
+
+model Animal {
+  id                 String             @id @default(uuid()) @db.Uuid
+  tag                String // ear tag / animal ID
+  speciesId          String             @db.Uuid
+  breedId            String?            @db.Uuid
+  sex                Sex
+  birthDate          DateTime?          @db.Date
+  estimatedAgeMonths Int?
+  purchaseDate       DateTime?          @db.Date
+  purchaseWeightKg   Decimal?           @db.Decimal(14, 3)
+  purchasePrice      Decimal?           @db.Decimal(14, 2)
+  supplierId         String?            @db.Uuid
+  purchaseLineId     String?            @db.Uuid
+  currentGroupId     String?            @db.Uuid // denormalised from memberships, maintained by the service
+  status             AnimalStatus       @default(ACTIVE)
+  statusDate         DateTime?          @db.Date
+  verification       VerificationStatus @default(UNVERIFIED)
+  notes              String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  deletedAt          DateTime?
+
+  species      Species                 @relation(fields: [speciesId], references: [id], onDelete: Restrict)
+  breed        Breed?                  @relation(fields: [breedId], references: [id])
+  supplier     Supplier?               @relation(fields: [supplierId], references: [id])
+  purchaseLine PurchaseLine?           @relation(fields: [purchaseLineId], references: [id])
+  currentGroup AnimalGroup?            @relation("CurrentGroup", fields: [currentGroupId], references: [id])
+  memberships  AnimalGroupMembership[]
+  weights      AnimalWeight[]
+  statusEvents AnimalStatusEvent[]
+  vetEvents    VetEventAnimal[]
+  saleLines    SaleLine[]
+  costCenter   CostCenter?
+  expenses     Expense[]
+
+  @@index([speciesId, status])
+  @@index([currentGroupId])
+  @@map("animals")
+}
+
+model AnimalGroupMembership {
+  id       String    @id @default(uuid()) @db.Uuid
+  animalId String    @db.Uuid
+  groupId  String    @db.Uuid
+  fromDate DateTime  @db.Date
+  toDate   DateTime? @db.Date // null = current
+  reason   String?
+
+  animal Animal      @relation(fields: [animalId], references: [id], onDelete: Restrict)
+  group  AnimalGroup @relation(fields: [groupId], references: [id], onDelete: Restrict)
+
+  @@index([groupId, fromDate])
+  @@index([animalId])
+  @@map("animal_group_memberships")
+}
+
+model AnimalWeight {
+  id           String             @id @default(uuid()) @db.Uuid
+  animalId     String             @db.Uuid
+  weighDate    DateTime           @db.Date
+  weightKg     Decimal            @db.Decimal(14, 3)
+  method       WeighMethod        @default(SCALE)
+  verification VerificationStatus @default(UNVERIFIED)
+  isArrival    Boolean            @default(false)
+  notes        String?
+  createdAt    DateTime           @default(now())
+  createdById  String?            @db.Uuid
+
+  animal Animal @relation(fields: [animalId], references: [id], onDelete: Restrict)
+
+  @@unique([animalId, weighDate])
+  @@map("animal_weights")
+}
+
+model AnimalStatusEvent {
+  id         String       @id @default(uuid()) @db.Uuid
+  animalId   String       @db.Uuid
+  status     AnimalStatus
+  eventDate  DateTime     @db.Date
+  reason     String?
+  sourceType SourceType?
+  sourceId   String?      @db.Uuid
+  createdAt  DateTime     @default(now())
+
+  animal Animal @relation(fields: [animalId], references: [id], onDelete: Restrict)
+
+  @@index([animalId])
+  @@map("animal_status_events")
+}
+
+// ───────────────────────────── Veterinary ─────────────────────────────
+
+model Medication {
+  id                 String  @id @default(uuid()) @db.Uuid
+  itemId             String  @unique @db.Uuid
+  activeIngredient   String?
+  withdrawalDaysMeat Int     @default(0)
+  dosageNotes        String?
+
+  item InventoryItem  @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  uses VetEventItem[]
+
+  @@map("medications")
+}
+
+model VetEvent {
+  id             String         @id @default(uuid()) @db.Uuid
+  type           VetEventType
+  eventDate      DateTime       @db.Date
+  groupId        String?        @db.Uuid
+  vetName        String?
+  diagnosis      String?
+  notes          String?
+  serviceCost    Decimal        @default(0) @db.Decimal(14, 2)
+  status         DocumentStatus @default(DRAFT)
+  inventoryTxnId String?        @unique @db.Uuid
+  journalEntryId String?        @unique @db.Uuid
+  createdAt      DateTime       @default(now())
+  createdById    String?        @db.Uuid
+
+  group        AnimalGroup?          @relation(fields: [groupId], references: [id])
+  inventoryTxn InventoryTransaction? @relation(fields: [inventoryTxnId], references: [id])
+  journalEntry JournalEntry?         @relation(fields: [journalEntryId], references: [id])
+  animals      VetEventAnimal[]
+  items        VetEventItem[]
+
+  @@index([eventDate])
+  @@map("vet_events")
+}
+
+model VetEventAnimal {
+  eventId           String    @db.Uuid
+  animalId          String    @db.Uuid
+  withdrawalEndDate DateTime? @db.Date
+
+  event  VetEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  animal Animal   @relation(fields: [animalId], references: [id], onDelete: Restrict)
+
+  @@id([eventId, animalId])
+  @@map("vet_event_animals")
+}
+
+model VetEventItem {
+  id           String  @id @default(uuid()) @db.Uuid
+  eventId      String  @db.Uuid
+  medicationId String  @db.Uuid
+  quantity     Decimal @db.Decimal(14, 3)
+
+  event      VetEvent   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  medication Medication @relation(fields: [medicationId], references: [id], onDelete: Restrict)
+
+  @@map("vet_event_items")
+}
+
+model VetSchedule {
+  id          String       @id @default(uuid()) @db.Uuid
+  type        VetEventType
+  title       String
+  groupId     String?      @db.Uuid
+  animalId    String?      @db.Uuid
+  dueDate     DateTime     @db.Date
+  repeatDays  Int?
+  completedAt DateTime?
+  vetEventId  String?      @db.Uuid
+  notes       String?
+  createdAt   DateTime     @default(now())
+
+  @@index([dueDate])
+  @@map("vet_schedules")
+}
+
+// ─────────────────────────── Purchasing and sales ───────────────────────────
+
+model Purchase {
+  id                String             @id @default(uuid()) @db.Uuid
+  number            String             @unique
+  supplierId        String             @db.Uuid
+  purchaseDate      DateTime           @db.Date
+  supplierInvoiceNo String?
+  status            DocumentStatus     @default(DRAFT)
+  subtotal          Decimal            @default(0) @db.Decimal(14, 2)
+  discount          Decimal            @default(0) @db.Decimal(14, 2)
+  additionalCosts   Decimal            @default(0) @db.Decimal(14, 2) // transport, loading: added to landed cost
+  total             Decimal            @default(0) @db.Decimal(14, 2)
+  dueDate           DateTime?          @db.Date
+  notes             String?
+  verification      VerificationStatus @default(VERIFIED)
+  journalEntryId    String?            @unique @db.Uuid
+  idempotencyKey    String?            @unique
+  createdAt         DateTime           @default(now())
+  createdById       String?            @db.Uuid
+  postedAt          DateTime?
+
+  supplier     Supplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  lines        PurchaseLine[]
+  allocations  PaymentAllocation[]
+  journalEntry JournalEntry?       @relation(fields: [journalEntryId], references: [id])
+
+  @@unique([supplierId, supplierInvoiceNo])
+  @@index([purchaseDate])
+  @@map("purchases")
+}
+
+model PurchaseLine {
+  id                String           @id @default(uuid()) @db.Uuid
+  purchaseId        String           @db.Uuid
+  kind              PurchaseLineKind
+  itemId            String?          @db.Uuid
+  expenseCategoryId String?          @db.Uuid
+  costCenterId      String?          @db.Uuid
+  description       String
+  quantity          Decimal          @db.Decimal(14, 3)
+  unitPrice         Decimal          @db.Decimal(14, 4)
+  discount          Decimal          @default(0) @db.Decimal(14, 2)
+  lineTotal         Decimal          @db.Decimal(14, 2)
+  landedCost        Decimal?         @db.Decimal(14, 2) // lineTotal + allocated additional costs - allocated header discount
+
+  purchase        Purchase         @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  item            InventoryItem?   @relation(fields: [itemId], references: [id])
+  expenseCategory ExpenseCategory? @relation(fields: [expenseCategoryId], references: [id])
+  costCenter      CostCenter?      @relation(fields: [costCenterId], references: [id])
+  animals         Animal[]
+
+  @@index([purchaseId])
+  @@map("purchase_lines")
+}
+
+model Sale {
+  id              String         @id @default(uuid()) @db.Uuid
+  number          String         @unique
+  customerId      String         @db.Uuid
+  saleDate        DateTime       @db.Date
+  status          DocumentStatus @default(DRAFT)
+  subtotal        Decimal        @default(0) @db.Decimal(14, 2)
+  discount        Decimal        @default(0) @db.Decimal(14, 2)
+  additionalCosts Decimal        @default(0) @db.Decimal(14, 2) // selling costs borne by the farm
+  total           Decimal        @default(0) @db.Decimal(14, 2)
+  dueDate         DateTime?      @db.Date
+  notes           String?
+  journalEntryId  String?        @unique @db.Uuid
+  idempotencyKey  String?        @unique
+  createdAt       DateTime       @default(now())
+  createdById     String?        @db.Uuid
+  postedAt        DateTime?
+
+  customer     Customer            @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lines        SaleLine[]
+  allocations  PaymentAllocation[]
+  journalEntry JournalEntry?       @relation(fields: [journalEntryId], references: [id])
+
+  @@index([saleDate])
+  @@map("sales")
+}
+
+model SaleLine {
+  id           String       @id @default(uuid()) @db.Uuid
+  saleId       String       @db.Uuid
+  kind         SaleLineKind
+  animalId     String?      @db.Uuid
+  itemId       String?      @db.Uuid
+  costCenterId String?      @db.Uuid
+  description  String
+  quantity     Decimal      @db.Decimal(14, 3)
+  weightKg     Decimal?     @db.Decimal(14, 3)
+  pricePerKg   Decimal?     @db.Decimal(14, 4)
+  unitPrice    Decimal?     @db.Decimal(14, 4)
+  lineTotal    Decimal      @db.Decimal(14, 2)
+  costOfSales  Decimal?     @db.Decimal(14, 2) // accumulated cost released from the asset account at sale
+
+  sale       Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  animal     Animal?        @relation(fields: [animalId], references: [id])
+  item       InventoryItem? @relation(fields: [itemId], references: [id])
+  costCenter CostCenter?    @relation(fields: [costCenterId], references: [id])
+
+  @@index([saleId])
+  @@map("sale_lines")
+}
+
+model Payment {
+  id             String           @id @default(uuid()) @db.Uuid
+  number         String           @unique
+  direction      PaymentDirection
+  paymentDate    DateTime         @db.Date
+  partyType      PartyType
+  supplierId     String?          @db.Uuid
+  customerId     String?          @db.Uuid
+  employeeId     String?          @db.Uuid
+  cashAccountId  String           @db.Uuid
+  amount         Decimal          @db.Decimal(14, 2)
+  reference      String?
+  notes          String?
+  status         DocumentStatus   @default(POSTED)
+  journalEntryId String?          @unique @db.Uuid
+  idempotencyKey String?          @unique
+  createdAt      DateTime         @default(now())
+  createdById    String?          @db.Uuid
+
+  supplier     Supplier?           @relation(fields: [supplierId], references: [id])
+  customer     Customer?           @relation(fields: [customerId], references: [id])
+  employee     Employee?           @relation(fields: [employeeId], references: [id])
+  cashAccount  CashAccount         @relation(fields: [cashAccountId], references: [id], onDelete: Restrict)
+  allocations  PaymentAllocation[]
+  journalEntry JournalEntry?       @relation(fields: [journalEntryId], references: [id])
+
+  @@index([paymentDate])
+  @@map("payments")
+}
+
+model PaymentAllocation {
+  id         String  @id @default(uuid()) @db.Uuid
+  paymentId  String  @db.Uuid
+  purchaseId String? @db.Uuid
+  saleId     String? @db.Uuid
+  amount     Decimal @db.Decimal(14, 2)
+
+  payment  Payment   @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  purchase Purchase? @relation(fields: [purchaseId], references: [id])
+  sale     Sale?     @relation(fields: [saleId], references: [id])
+
+  @@map("payment_allocations")
+}
+
+// ───────────────────────────── Finance ─────────────────────────────
+
+model Account {
+  id         String      @id @default(uuid()) @db.Uuid
+  code       String      @unique
+  name       String
+  nameAr     String?
+  type       AccountType
+  parentId   String?     @db.Uuid
+  isPostable Boolean     @default(true) // false for header accounts
+  systemKey  String?     @unique // stable key the posting engine uses, e.g. "ACCOUNTS_PAYABLE"
+  isActive   Boolean     @default(true)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  parent                Account?            @relation("AccountTree", fields: [parentId], references: [id])
+  children              Account[]           @relation("AccountTree")
+  lines                 JournalLine[]
+  cashAccount           CashAccount?
+  expenseCategories     ExpenseCategory[]
+  inventoryCategories   InventoryCategory[] @relation("CategoryInventoryAccount")
+  consumptionCategories InventoryCategory[] @relation("CategoryConsumptionAccount")
+  fixedAssets           FixedAsset[]
+
+  @@index([type])
+  @@map("accounts")
+}
+
+model CashAccount {
+  id        String          @id @default(uuid()) @db.Uuid
+  name      String
+  kind      CashAccountKind
+  accountId String          @unique @db.Uuid
+  details   String? // bank name / wallet number
+  isActive  Boolean         @default(true)
+  createdAt DateTime        @default(now())
+
+  account  Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  payments Payment[]
+  expenses Expense[]
+
+  @@map("cash_accounts")
+}
+
+model CostCenter {
+  id               String         @id @default(uuid()) @db.Uuid
+  kind             CostCenterKind
+  code             String         @unique
+  name             String
+  groupId          String?        @unique @db.Uuid
+  animalId         String?        @unique @db.Uuid
+  plotId           String?        @unique @db.Uuid
+  cropSeasonId     String?        @unique @db.Uuid
+  treePlantationId String?        @unique @db.Uuid
+  createdAt        DateTime       @default(now())
+
+  group          AnimalGroup?               @relation(fields: [groupId], references: [id])
+  animal         Animal?                    @relation(fields: [animalId], references: [id])
+  plot           Plot?                      @relation(fields: [plotId], references: [id])
+  cropSeason     CropSeason?                @relation(fields: [cropSeasonId], references: [id])
+  treePlantation TreePlantation?            @relation(fields: [treePlantationId], references: [id])
+  journalLines   JournalLine[]
+  inventoryLines InventoryTransactionLine[]
+  purchaseLines  PurchaseLine[]
+  saleLines      SaleLine[]
+  expenses       Expense[]
+  laborRules     LaborAllocationRule[]
+
+  @@map("cost_centers")
+}
+
+model JournalEntry {
+  id           String             @id @default(uuid()) @db.Uuid
+  number       String             @unique
+  entryDate    DateTime           @db.Date
+  description  String
+  sourceType   SourceType
+  sourceId     String?            @db.Uuid
+  status       DocumentStatus     @default(POSTED)
+  reversalOfId String?            @unique @db.Uuid
+  verification VerificationStatus @default(VERIFIED)
+  createdAt    DateTime           @default(now())
+  createdById  String?            @db.Uuid
+
+  lines          JournalLine[]
+  reversalOf     JournalEntry?      @relation("JournalReversal", fields: [reversalOfId], references: [id])
+  reversedBy     JournalEntry?      @relation("JournalReversal")
+  purchase       Purchase?
+  sale           Sale?
+  payment        Payment?
+  expense        Expense?
+  feedingRun     FeedingRun?
+  vetEvent       VetEvent?
+  fieldOperation FieldOperation?
+  payrollRun     PayrollRun?
+  depreciation   DepreciationEntry?
+
+  @@index([entryDate])
+  @@index([sourceType, sourceId])
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id           String  @id @default(uuid()) @db.Uuid
+  entryId      String  @db.Uuid
+  accountId    String  @db.Uuid
+  debit        Decimal @default(0) @db.Decimal(14, 2)
+  credit       Decimal @default(0) @db.Decimal(14, 2)
+  costCenterId String? @db.Uuid
+  supplierId   String? @db.Uuid
+  customerId   String? @db.Uuid
+  employeeId   String? @db.Uuid
+  memo         String?
+
+  entry      JournalEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  account    Account      @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  costCenter CostCenter?  @relation(fields: [costCenterId], references: [id])
+  supplier   Supplier?    @relation(fields: [supplierId], references: [id])
+  customer   Customer?    @relation(fields: [customerId], references: [id])
+  employee   Employee?    @relation(fields: [employeeId], references: [id])
+
+  @@index([entryId])
+  @@index([accountId])
+  @@index([costCenterId])
+  @@index([supplierId])
+  @@index([customerId])
+  @@map("journal_lines")
+}
+
+model ExpenseCategory {
+  id        String    @id @default(uuid()) @db.Uuid
+  key       String    @unique
+  name      String
+  nameAr    String?
+  accountId String    @db.Uuid
+  isSystem  Boolean   @default(false)
+  deletedAt DateTime?
+
+  account       Account        @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  expenses      Expense[]
+  purchaseLines PurchaseLine[]
+
+  @@map("expense_categories")
+}
+
+model Expense {
+  id             String         @id @default(uuid()) @db.Uuid
+  number         String         @unique
+  expenseDate    DateTime       @db.Date
+  categoryId     String         @db.Uuid
+  description    String
+  amount         Decimal        @db.Decimal(14, 2)
+  cashAccountId  String?        @db.Uuid // paid immediately from this account; null = on credit
+  supplierId     String?        @db.Uuid
+  recipientName  String?
+  costCenterId   String?        @db.Uuid
+  animalId       String?        @db.Uuid
+  notes          String?
+  status         DocumentStatus @default(DRAFT)
+  journalEntryId String?        @unique @db.Uuid
+  idempotencyKey String?        @unique
+  createdAt      DateTime       @default(now())
+  createdById    String?        @db.Uuid
+
+  category     ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  cashAccount  CashAccount?    @relation(fields: [cashAccountId], references: [id])
+  supplier     Supplier?       @relation(fields: [supplierId], references: [id])
+  costCenter   CostCenter?     @relation(fields: [costCenterId], references: [id])
+  animal       Animal?         @relation(fields: [animalId], references: [id])
+  journalEntry JournalEntry?   @relation(fields: [journalEntryId], references: [id])
+
+  @@index([expenseDate])
+  @@map("expenses")
+}
+
+model FixedAsset {
+  id               String             @id @default(uuid()) @db.Uuid
+  code             String             @unique
+  name             String
+  category         String
+  accountId        String             @db.Uuid
+  acquisitionDate  DateTime           @db.Date
+  cost             Decimal            @db.Decimal(14, 2)
+  salvageValue     Decimal            @default(0) @db.Decimal(14, 2)
+  usefulLifeMonths Int
+  method           DepreciationMethod @default(STRAIGHT_LINE)
+  status           FixedAssetStatus   @default(IN_USE)
+  disposedAt       DateTime?          @db.Date
+  notes            String?
+  createdAt        DateTime           @default(now())
+
+  account      Account             @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  depreciation DepreciationEntry[]
+
+  @@map("fixed_assets")
+}
+
+model DepreciationEntry {
+  id             String  @id @default(uuid()) @db.Uuid
+  assetId        String  @db.Uuid
+  year           Int
+  month          Int
+  amount         Decimal @db.Decimal(14, 2)
+  journalEntryId String? @unique @db.Uuid
+
+  asset        FixedAsset    @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  journalEntry JournalEntry? @relation(fields: [journalEntryId], references: [id])
+
+  @@unique([assetId, year, month])
+  @@map("depreciation_entries")
+}
+
+// ───────────────────────────── Payroll ─────────────────────────────
+
+model Employee {
+  id            String         @id @default(uuid()) @db.Uuid
+  code          String         @unique
+  name          String
+  nameAr        String?
+  phone         String?
+  nationalId    String?
+  jobTitle      String?
+  department    String?
+  hireDate      DateTime       @db.Date
+  monthlySalary Decimal        @db.Decimal(14, 2)
+  status        EmployeeStatus @default(ACTIVE)
+  notes         String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  deletedAt     DateTime?
+
+  salaryHistory SalaryChange[]
+  attendance    Attendance[]
+  payrollLines  PayrollLine[]
+  laborRules    LaborAllocationRule[]
+  payments      Payment[]
+  journalLines  JournalLine[]
+
+  @@map("employees")
+}
+
+model SalaryChange {
+  id            String   @id @default(uuid()) @db.Uuid
+  employeeId    String   @db.Uuid
+  effectiveDate DateTime @db.Date
+  monthlySalary Decimal  @db.Decimal(14, 2)
+  notes         String?
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@unique([employeeId, effectiveDate])
+  @@map("salary_changes")
+}
+
+model Attendance {
+  id         String           @id @default(uuid()) @db.Uuid
+  employeeId String           @db.Uuid
+  workDate   DateTime         @db.Date
+  status     AttendanceStatus
+  notes      String?
+
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@unique([employeeId, workDate])
+  @@map("attendance")
+}
+
+model PayrollRun {
+  id             String         @id @default(uuid()) @db.Uuid
+  year           Int
+  month          Int
+  status         DocumentStatus @default(DRAFT)
+  journalEntryId String?        @unique @db.Uuid
+  createdAt      DateTime       @default(now())
+  postedAt       DateTime?
+
+  lines        PayrollLine[]
+  journalEntry JournalEntry? @relation(fields: [journalEntryId], references: [id])
+
+  @@unique([year, month])
+  @@map("payroll_runs")
+}
+
+model PayrollLine {
+  id                String  @id @default(uuid()) @db.Uuid
+  runId             String  @db.Uuid
+  employeeId        String  @db.Uuid
+  gross             Decimal @db.Decimal(14, 2)
+  deductions        Decimal @default(0) @db.Decimal(14, 2)
+  advancesRecovered Decimal @default(0) @db.Decimal(14, 2)
+  net               Decimal @db.Decimal(14, 2)
+
+  run      PayrollRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employee Employee   @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@unique([runId, employeeId])
+  @@map("payroll_lines")
+}
+
+/// How an employee's cost is split across cost centres (fixed percentages over a date range).
+model LaborAllocationRule {
+  id           String    @id @default(uuid()) @db.Uuid
+  employeeId   String    @db.Uuid
+  costCenterId String    @db.Uuid
+  percent      Decimal   @db.Decimal(6, 3)
+  fromDate     DateTime  @db.Date
+  toDate       DateTime? @db.Date
+
+  employee   Employee   @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  costCenter CostCenter @relation(fields: [costCenterId], references: [id], onDelete: Restrict)
+
+  @@map("labor_allocation_rules")
+}
+
+// ───────────────────────────── Platform ─────────────────────────────
+
+model Attachment {
+  id          String   @id @default(uuid()) @db.Uuid
+  entityType  String
+  entityId    String   @db.Uuid
+  fileName    String
+  mimeType    String
+  sizeBytes   Int
+  storagePath String
+  createdAt   DateTime @default(now())
+  createdById String?  @db.Uuid
+
+  @@index([entityType, entityId])
+  @@map("attachments")
+}
+
+model Notification {
+  id         String               @id @default(uuid()) @db.Uuid
+  userId     String?              @db.Uuid
+  type       String
+  severity   NotificationSeverity @default(INFO)
+  title      String
+  body       String?
+  entityType String?
+  entityId   String?              @db.Uuid
+  dueDate    DateTime?            @db.Date
+  dedupeKey  String?              @unique
+  readAt     DateTime?
+  createdAt  DateTime             @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model NotificationRule {
+  id      String  @id @default(uuid()) @db.Uuid
+  type    String  @unique
+  enabled Boolean @default(true)
+  params  Json    @default("{}")
+
+  @@map("notification_rules")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @db.Uuid
+  action     String // create, update, post, reverse, delete, login, override...
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  reason     String?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model ImportJob {
+  id          String       @id @default(uuid()) @db.Uuid
+  kind        String // animals, weights, inventory_balances, suppliers, customers, purchases, expenses
+  fileName    String
+  status      ImportStatus @default(VALIDATING)
+  totalRows   Int          @default(0)
+  errorRows   Int          @default(0)
+  createdAt   DateTime     @default(now())
+  createdById String?      @db.Uuid
+  committedAt DateTime?
+
+  rows ImportRow[]
+
+  @@map("import_jobs")
+}
+
+model ImportRow {
+  id      String  @id @default(uuid()) @db.Uuid
+  jobId   String  @db.Uuid
+  rowNo   Int
+  data    Json
+  errors  Json?
+  isValid Boolean @default(false)
+
+  job ImportJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([jobId, rowNo])
+  @@map("import_rows")
+}
+
+model IdempotencyKey {
+  key       String   @id
+  operation String
+  resultId  String?
+  createdAt DateTime @default(now())
+
+  @@map("idempotency_keys")
+}
+
+/// Saved what-if scenarios for a livestock group. Scenarios never post to the ledger.
+model Scenario {
+  id        String     @id @default(uuid()) @db.Uuid
+  groupId   String     @db.Uuid
+  name      String
+  basis     ValueBasis @default(PROJECTED)
+  params    Json
+  createdAt DateTime   @default(now())
+
+  group AnimalGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@map("scenarios")
+}
