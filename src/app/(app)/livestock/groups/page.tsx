@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { requirePermission, can } from "@/core/auth/session";
 import { prisma } from "@/core/db";
@@ -32,7 +33,7 @@ export default async function Page() {
             <TBody>
               {groups.map((g) => (
                 <tr key={g.id}>
-                  <TD className="font-medium" dir="ltr">{g.code}</TD><TD>{g.name}</TD>
+                  <TD className="font-medium" dir="ltr"><Link href={`/livestock/groups/${g.id}`} className="hover:underline">{g.code}</Link></TD><TD>{g.name}</TD>
                   <TD>{locale === "ar" ? g.speciesNameAr ?? g.speciesName : g.speciesName}</TD>
                   <TD className="tabular-nums" dir="ltr">{formatDate(g.startDate)}</TD>
                   <TD className="tabular-nums" dir="ltr">{formatDate(g.projectedSaleDate) || "—"}</TD>

@@ -300,7 +300,12 @@
     "create": "Create group",
     "update": "Save group",
     "saved": "Group saved.",
-    "none": "No groups yet."
+    "none": "No groups yet.",
+    "detailTitle": "Batch {code}",
+    "status": "Status",
+    "currentAnimals": "Animals now",
+    "openBatch": "Open batch",
+    "filterAnimals": "Show these animals"
   },
   "livestock": {
     "newPurchase": "Buy animals",
@@ -381,7 +386,12 @@
     "ageMonths": "Age (months)",
     "notes": "Notes",
     "saveDetails": "Save details",
-    "saved": "Saved."
+    "saved": "Saved.",
+    "costBreakdown": "Cost breakdown",
+    "feedCost": "Feed: {name}",
+    "feedKg": "{kg} kg",
+    "otherCost": "Other group costs (vet, expenses, stock issued)",
+    "splitNote": "Its equal share, per head per day, of the feed and other costs of each group it was in."
   },
   "purchasing": {
     "buyAnimals": "Buy animals",
@@ -966,8 +976,6 @@
     "batchStatus_ACTIVE": "Active",
     "batchStatus_CLOSED": "Closed",
     "thisMonth": "Feed this month",
-    "fullReport": "Full feed report",
-    "costSplitFeed": "Feed: {name}",
-    "costSplitOther": "Other group costs"
+    "fullReport": "Full feed report"
   }
 }

@@ -9,6 +9,7 @@ import { backfillFeedingByPlan, postFeedingRun, savePlan } from "@/modules/feed/
 import { recordSale } from "@/modules/sales/service";
 import { recordExpense } from "@/modules/finance/expenses";
 import { costCenterTotal } from "@/core/ledger/balances";
+import { animalFeedByIngredient, animalTotalCosts } from "@/modules/livestock/costs";
 import { resolvePeriod } from "@/core/calc/report-period";
 import { isoDate } from "@/core/dates";
 import { d, sum } from "@/core/money";
@@ -245,5 +246,18 @@ describe("feed report: Excel export", () => {
     expect(texts).not.toContain("cost");
     expect(texts).not.toContain("totalCost");
     expect(d(1).toNumber()).toBe(1);
+  });
+});
+
+describe("animal cost split (spec 4.6)", () => {
+  it("splits an animal's operating cost into feed by ingredient and other group costs", async () => {
+    const a = await db.animal.findFirstOrThrow({ where: { tag: "B1-1" } });
+    const feed = await animalFeedByIngredient(db, a.id);
+    const op = (await animalTotalCosts(db, [a.id], { includeUnverified: true })).get(a.id)!.operating;
+    expect(feed.map((f) => f.name)).toEqual(["Concentrate 16%", "Corn silage"]);
+    // Other = its sixth of the vet visit (750) and the mineral mix issue (120) on 05-06/11, when BUF-001 had 6 head.
+    expect(op.minus(sum(feed.map((f) => f.cost))).toFixed(2)).toBe("145.00");
+    // Its concentrate: October 18 days at 5 kg, November plan/actual on recorded days.
+    expect(feed[0].kg.gt(90)).toBe(true);
   });
 });

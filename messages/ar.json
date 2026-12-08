@@ -300,7 +300,12 @@
     "create": "إنشاء المجموعة",
     "update": "حفظ المجموعة",
     "saved": "تم حفظ المجموعة.",
-    "none": "لا توجد مجموعات بعد."
+    "none": "لا توجد مجموعات بعد.",
+    "detailTitle": "المجموعة {code}",
+    "status": "الحالة",
+    "currentAnimals": "الحيوانات حاليًا",
+    "openBatch": "فتح المجموعة",
+    "filterAnimals": "إظهار هذه الحيوانات"
   },
   "livestock": {
     "newPurchase": "شراء مواشي",
@@ -381,7 +386,12 @@
     "ageMonths": "العمر (شهور)",
     "notes": "ملاحظات",
     "saveDetails": "حفظ البيانات",
-    "saved": "تم الحفظ."
+    "saved": "تم الحفظ.",
+    "costBreakdown": "تفصيل التكلفة",
+    "feedCost": "علف: {name}",
+    "feedKg": "{kg} كجم",
+    "otherCost": "تكاليف المجموعة الأخرى (بيطري، مصروفات، صرف مخزن)",
+    "splitNote": "نصيبه المتساوي، للرأس يوميًا، من علف وتكاليف كل مجموعة كان فيها."
   },
   "purchasing": {
     "buyAnimals": "شراء مواشي",
@@ -966,8 +976,6 @@
     "batchStatus_ACTIVE": "نشطة",
     "batchStatus_CLOSED": "مغلقة",
     "thisMonth": "الأعلاف هذا الشهر",
-    "fullReport": "تقرير الأعلاف الكامل",
-    "costSplitFeed": "علف: {name}",
-    "costSplitOther": "تكاليف المجموعة الأخرى"
+    "fullReport": "تقرير الأعلاف الكامل"
   }
 }

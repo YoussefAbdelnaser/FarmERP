@@ -21,8 +21,8 @@ export default async function LivestockPage({ searchParams }: { searchParams: Pr
   const { group } = await searchParams;
   const showMoney = can(user, "finance.view_amounts");
   const manage = can(user, "livestock.manage");
-  const [t, tc, tn, locale, summary, groups, animals, unverified] = await Promise.all([
-    getTranslations("livestock"), getTranslations("common"), getTranslations("nav"), getLocale(),
+  const [t, tc, tn, tg, locale, summary, groups, animals, unverified] = await Promise.all([
+    getTranslations("livestock"), getTranslations("common"), getTranslations("nav"), getTranslations("groups"), getLocale(),
     livestockSummary(), listGroups(), listAnimals({ groupId: group }),
     prisma.purchase.count({ where: { verification: "UNVERIFIED" } }),
   ]);
@@ -70,7 +70,7 @@ export default async function LivestockPage({ searchParams }: { searchParams: Pr
             <TBody>
               {groups.map((g) => (
                 <tr key={g.id} className={g.id === group ? "bg-accent/40" : undefined}>
-                  <TD><Link className="font-medium hover:underline" href={g.id === group ? "/livestock" : `/livestock?group=${g.id}`}>{g.code}</Link> <span className="text-muted-foreground">{g.name}</span></TD>
+                  <TD><Link className="font-medium hover:underline" dir="ltr" href={`/livestock/groups/${g.id}`} title={tg("openBatch")}>{g.code}</Link> <Link className="text-muted-foreground hover:underline" href={g.id === group ? "/livestock" : `/livestock?group=${g.id}`} title={tg("filterAnimals")}>{g.name}</Link></TD>
                   <TD>{locale === "ar" ? g.speciesNameAr ?? g.speciesName : g.speciesName}</TD>
                   <TD className="text-end tabular-nums">{g.heads}</TD>
                   <TD className="text-end tabular-nums" dir="ltr">{n(g.avgWeight)}</TD>
@@ -97,7 +97,7 @@ export default async function LivestockPage({ searchParams }: { searchParams: Pr
               {animals.map((a) => (
                 <tr key={a.id}>
                   <TD><Link className="font-medium hover:underline" dir="ltr" href={`/livestock/${a.id}`}>{a.tag}</Link></TD>
-                  <TD className="text-muted-foreground">{a.groupCode}</TD>
+                  <TD className="text-muted-foreground">{a.groupId ? <Link className="hover:underline" dir="ltr" href={`/livestock/groups/${a.groupId}`}>{a.groupCode}</Link> : "—"}</TD>
                   <TD className="tabular-nums" dir="ltr">{formatDate(a.purchaseDate)}</TD>
                   <TD className="text-end tabular-nums" dir="ltr">{n(a.arrivalWeight)}</TD>
                   <TD className="text-end tabular-nums" dir="ltr">{n(a.currentWeight)}</TD>
