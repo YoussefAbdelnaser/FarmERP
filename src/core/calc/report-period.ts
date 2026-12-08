@@ -49,7 +49,8 @@ export function resolvePeriod(params: { period?: string; from?: string; to?: str
  * The period to compare with, like for like over the days that have data:
  * a complete month compares with the whole previous month; a month in progress with the same days
  * of the previous month (clamped to its end); a year with the same dates a year earlier;
- * a custom range uses the same number of days immediately before it.
+ * a custom range of whole months the same number of months before it; any other custom range the
+ * same number of days immediately before it.
  */
 export function previousPeriod(p: ReportPeriod): { from: Date; to: Date } {
   const shift = (date: Date, months: number) => {
@@ -64,6 +65,11 @@ export function previousPeriod(p: ReportPeriod): { from: Date; to: Date } {
     return { from, to: complete ? monthEnd(from.getUTCFullYear(), from.getUTCMonth()) : shift(end, -1) };
   }
   if (p.preset === "this-year") return { from: shift(p.from, -12), to: shift(end, -12) };
+  // A custom range of whole calendar months compares with the same number of whole months before it.
+  if (complete && p.from.getUTCDate() === 1 && addDays(p.to, 1).getUTCDate() === 1) {
+    const months = (p.to.getUTCFullYear() - p.from.getUTCFullYear()) * 12 + p.to.getUTCMonth() - p.from.getUTCMonth() + 1;
+    return { from: shift(p.from, -months), to: addDays(p.from, -1) };
+  }
   const len = daysBetween(p.from, end);
   const to = addDays(p.from, -1);
   return { from: addDays(to, -len), to };

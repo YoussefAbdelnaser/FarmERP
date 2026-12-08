@@ -39,6 +39,8 @@ describe("report periods", () => {
     expect([isoDate(lm.from), isoDate(lm.to)]).toEqual(["2026-01-01", "2026-01-31"]);
     const mar = previousPeriod(resolvePeriod({ period: "this-month" }, day("2026-03-30")));
     expect([isoDate(mar.from), isoDate(mar.to)]).toEqual(["2026-02-01", "2026-02-28"]);
+    const q = previousPeriod(resolvePeriod({ period: "custom", from: "2026-07-01", to: "2026-09-30" }, today));
+    expect([isoDate(q.from), isoDate(q.to)]).toEqual(["2026-04-01", "2026-06-30"]);
     const c = previousPeriod(resolvePeriod({ period: "custom", from: "2026-11-11", to: "2026-11-20" }, today));
     expect([isoDate(c.from), isoDate(c.to)]).toEqual(["2026-11-01", "2026-11-10"]);
   });
