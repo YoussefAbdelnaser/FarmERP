@@ -4,12 +4,14 @@ import { CheckCircle2, AlertTriangle } from "lucide-react";
 import { d, type Decimal } from "@/core/money";
 import { formatDate } from "@/core/dates";
 import { RECON_KINDS } from "@/core/calc/feed-report";
+import { batchBars, dailyPerHead, ingredientBars } from "@/core/calc/feed-charts";
 import { formatMoney } from "@/lib/format";
 import type { BatchReport, FeedReport, Ingredient, SpeciesReport, Summary } from "@/modules/reports/feed";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TBody, TD, TH, THead } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { DailyFeedChart, RankedBarChart } from "./feed-charts";
 
 /** Display helpers for the feed report (screen only; files use the export tables). */
 export interface Fmt { locale: string; showMoney: boolean }
@@ -297,6 +299,7 @@ export async function BatchFeedSection({ batch, report, f, showPlanned, speciesN
       </section>
       <section className="flex flex-col gap-1">
         <h4 className="px-4 pt-4 text-sm font-medium">{t("dailyGrid")}</h4>
+        <BatchDailyChart batch={batch} />
         <p className="px-4 text-xs text-muted-foreground print:hidden">{t("dailyHint")}</p>
         <DailyGrid batch={batch} ingredients={report.ingredients} f={f} showPlanned={showPlanned} />
       </section>
@@ -314,3 +317,50 @@ export async function BatchFeedSection({ batch, report, f, showPlanned, speciesN
   );
 }
 
+
+/** Kg per head per day against the plan, above the day-by-day table. */
+async function BatchDailyChart({ batch }: { batch: BatchReport }) {
+  const t = await getTranslations("reportFeed");
+  const data = dailyPerHead(batch.feed.days);
+  if (!data.some((p) => p.kg !== null)) return null;
+  return (
+    <div className="flex flex-col gap-1 px-4 pb-2 break-inside-avoid">
+      <p className="text-xs text-muted-foreground">
+        {t("chartDaily")}
+        <span className="ms-3 inline-flex items-center gap-1"><span className="inline-block h-0.5 w-4 bg-chart-1" />{t("chartFed")}</span>
+        <span className="ms-3 inline-flex items-center gap-1"><span className="inline-block w-4 border-t border-dashed border-muted-foreground" />{t("chartPlanned")}</span>
+        {data.some((p) => p.kg === null) && <span className="ms-3">· {t("chartGap")}</span>}
+      </p>
+      <DailyFeedChart data={data} labels={{ actual: t("chartFed"), planned: t("chartPlanned"), unit: t("unitKgHead") }} />
+    </div>
+  );
+}
+
+/** Two ranked bar charts for the summary: feed by ingredient, and feed per head per day by batch. */
+export async function SummaryCharts({ report, f }: { report: FeedReport; f: Fmt }) {
+  const t = await getTranslations("reportFeed");
+  const measure = f.showMoney ? "cost" : "kg";
+  const names = new Map(report.ingredients.map((i) => [i.id, localName(i, f)]));
+  const batches = report.species.flatMap((s) => s.batches);
+  const codes = new Map(batches.map((b) => [b.id, b.code]));
+  const ing = ingredientBars(report.farm.ingredients, measure).map((b) => ({ name: names.get(b.id) ?? "", value: b.value }));
+  const per = batchBars(batches.map((b) => ({ id: b.id, totals: b.feed.totals })), measure).map((b) => ({ name: codes.get(b.id) ?? "", value: b.value }));
+  if (!ing.length && !per.length) return null;
+  const by = t(measure === "cost" ? "chartByCost" : "chartByKg");
+  return (
+    <div className="grid gap-6 px-4 pb-4 md:grid-cols-2 print:grid-cols-2 break-inside-avoid">
+      {ing.length > 0 && (
+        <section className="flex flex-col gap-1">
+          <h4 className="text-sm font-medium">{t("chartIngredients")} <span className="font-normal text-muted-foreground">({t(measure === "cost" ? "unitEgp" : "unitKg")})</span></h4>
+          <RankedBarChart data={ing} label={by} unit={t(measure === "cost" ? "unitEgp" : "unitKg")} dp={0} />
+        </section>
+      )}
+      {per.length > 0 && (
+        <section className="flex flex-col gap-1">
+          <h4 className="text-sm font-medium">{t("chartBatches")} <span className="font-normal text-muted-foreground">({t(measure === "cost" ? "unitEgpHead" : "unitKgHead")})</span></h4>
+          <RankedBarChart data={per} label={by} unit={t(measure === "cost" ? "unitEgpHead" : "unitKgHead")} dp={2} />
+        </section>
+      )}
+    </div>
+  );
+}
