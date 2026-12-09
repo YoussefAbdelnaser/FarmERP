@@ -976,6 +976,18 @@
     "batchStatus_ACTIVE": "نشطة",
     "batchStatus_CLOSED": "مغلقة",
     "thisMonth": "الأعلاف هذا الشهر",
-    "fullReport": "تقرير الأعلاف الكامل"
+    "fullReport": "تقرير الأعلاف الكامل",
+    "chartDaily": "كجم للرأس يوميًا",
+    "chartFed": "المقدَّم",
+    "chartPlanned": "المخطط",
+    "chartGap": "الفراغات في الخط أيام لم تُسجَّل فيها تغذية.",
+    "chartIngredients": "العلف حسب الصنف",
+    "chartBatches": "العلف للرأس يوميًا حسب المجموعة",
+    "unitKgHead": "كجم/رأس",
+    "unitEgpHead": "ج.م/رأس",
+    "unitKg": "كجم",
+    "unitEgp": "ج.م",
+    "chartByCost": "تكلفة العلف",
+    "chartByKg": "كجم مقدَّمة"
   }
 }

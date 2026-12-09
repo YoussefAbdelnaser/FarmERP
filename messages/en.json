@@ -976,6 +976,18 @@
     "batchStatus_ACTIVE": "Active",
     "batchStatus_CLOSED": "Closed",
     "thisMonth": "Feed this month",
-    "fullReport": "Full feed report"
+    "fullReport": "Full feed report",
+    "chartDaily": "Kg per head per day",
+    "chartFed": "Fed",
+    "chartPlanned": "Planned",
+    "chartGap": "Gaps in the line are days with no feeding recorded.",
+    "chartIngredients": "Feed by ingredient",
+    "chartBatches": "Feed per head per day, by batch",
+    "unitKgHead": "kg/head",
+    "unitEgpHead": "EGP/head",
+    "unitKg": "kg",
+    "unitEgp": "EGP",
+    "chartByCost": "feed cost",
+    "chartByKg": "kg fed"
   }
 }

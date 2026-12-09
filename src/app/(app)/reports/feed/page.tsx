@@ -11,7 +11,7 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import { buttonVariants } from "@/components/ui/button";
 import { ReportFilters } from "@/components/reports/report-filters";
 import { PrintButton } from "@/components/reports/print-button";
-import { BatchFeedSection, IngredientSummaryTable, SpeciesTotalsTable, localName, type Fmt } from "@/components/reports/feed-sections";
+import { BatchFeedSection, IngredientSummaryTable, SpeciesTotalsTable, SummaryCharts, localName, type Fmt } from "@/components/reports/feed-sections";
 
 /** A date inside a sentence, isolated left-to-right so it reads correctly in Arabic. */
 const ltr = (date: Date) => `\u2066${formatDate(date)}\u2069`;
@@ -81,6 +81,7 @@ export default async function FeedReportPage({ searchParams }: { searchParams: P
           <>
             <Card className="break-inside-avoid print:mt-3">
               <CardHeader><CardTitle>{tf("farmSummary")}</CardTitle></CardHeader>
+              <SummaryCharts report={report} f={f} />
               <IngredientSummaryTable summary={report.farm} ingredients={report.ingredients} previous={report.previous} f={f} />
               <CardHeader className="pt-4"><CardTitle>{tf("speciesTotals")}</CardTitle></CardHeader>
               <SpeciesTotalsTable species={report.species} farm={report.farm} f={f} />

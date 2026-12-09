@@ -6,7 +6,7 @@ import { getAnimal } from "@/modules/livestock/queries";
 import { animalFeedByIngredient } from "@/modules/livestock/costs";
 import { roundMoney, sum } from "@/core/money";
 import { prisma } from "@/core/db";
-import { formatDate } from "@/core/dates";
+import { formatDate, isoDate } from "@/core/dates";
 import { formatMoney, formatNumber } from "@/lib/format";
 import { PageHeader } from "@/components/layout/page-header";
 import { KpiCard } from "@/components/dashboard/kpi-card";
@@ -64,7 +64,7 @@ export default async function AnimalPage({ params }: { params: Promise<{ id: str
           <CardHeader><CardTitle>{t("weightHistory")}</CardTitle></CardHeader>
           <CardContent>
             {weights.length > 1
-              ? <WeightChart label={t("weight")} data={weights.map((w) => ({ date: formatDate(w.weighDate).slice(0, 5), kg: Number(w.weightKg) }))} />
+              ? <WeightChart label={t("weight")} unit={tc("kg")} data={weights.map((w) => ({ date: isoDate(w.weighDate), kg: Number(w.weightKg) }))} />
               : <p className="text-sm text-muted-foreground">{t("needTwoWeights")}</p>}
           </CardContent>
         </Card>

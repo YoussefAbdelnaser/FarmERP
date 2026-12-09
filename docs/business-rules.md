@@ -137,6 +137,10 @@ These rules are enforced in code (`src/core`) and, where marked **DB**, again by
 - **Kg gained** per batch: for each animal, its last minus its first weigh-in while in the batch during the period (up to
   the day after the period, i.e. the weigh-in on the 1st). Feed cost and kg of feed per kg gained are shown only when every
   animal in the batch had weigh-ins at both ends, so feed and gain cover the same animals.
+- **Charts** (owner, 09/12/2026, kept minimal): per batch, kg per head per day fed against planned, where a not-recorded
+  day is a gap in the line, never 0; on the summary, feed by ingredient and feed per head per day by batch, both ranked
+  largest first and in cost, or in kg for users without `finance.view_amounts`. Charts only display figures the report
+  already worked out; nothing is added up from chart values. In Arabic, charts run right to left like every chart in the app.
 - **Batch cost reconciliation** (owner, 08/12/2026, full roll-forward): cost at the start of the period + animals bought
   + feed from daily feeding + other costs charged to the batch (vet, expenses, stock issued) + transfers in − transfers
   out − cost released on sales and deaths = cost at the end of the period, which must equal the batch's livestock
