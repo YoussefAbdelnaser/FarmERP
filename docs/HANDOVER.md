@@ -155,16 +155,17 @@ PostgreSQL (prisma/)             schema + migrations incl. integrity triggers
 | 3 Money | Done, live | Sales of animals/stock/crops, payments in and out with invoice matching, pay supplier, expenses (or capitalised to a group), money moves, land leases and rent billing, customer/supplier statements |
 | Owner's own edits (24-25/11) | Live | Optional age, simpler feed names, inventory edit/delete/price, nutrition fields removed from the item form, kg-to-ton feeding, pay-supplier page |
 | 4 Payroll, vet, land/crops | Not started | Pages are placeholders |
-| 5 Reports, notifications, imports | Started 08/12/2026 | Report framework (reports centre, URL filters, period comparison, Excel/CSV export, A4 print) and Report 1: feed by batch and species (`/reports/feed`); batch detail page `/livestock/groups/[id]`; animal cost split into feed by ingredient and other. Other reports listed as "Planned" |
+| 5 Reports, notifications, imports | Started 08/12/2026 | Report framework (reports centre, URL filters, period comparison, Excel/CSV export, A4 print) and Report 1: feed by batch and species (`/reports/feed`) with three charts (09/12/2026); batch detail page `/livestock/groups/[id]`; animal cost split into feed by ingredient and other. Other reports listed as "Planned" |
 
 Placeholder pages as of 08/12/2026: `/payroll`, `/veterinary`, `/land`, `/notifications` (land leases live under Sales). Check before starting.
-68 tests passed at the end of Phase 3; 93 after the feed report (37 unit, 56 integration). Anything after 25/11/2026 was done by the owner on the PC and is not
+68 tests passed at the end of Phase 3; 93 after the feed report (37 unit, 56 integration); 98 after the feed charts (42 unit, 56 integration). Anything after 25/11/2026 was done by the owner on the PC and is not
 recorded here: inspect the code.
 
 ## 8. Open work
 
 1. **Reports & Analytics section** (`docs/specs/reports-analytics.md`): framework and Report 1 (feed by batch and
-   species) built 08/12/2026, waiting for the owner's review. Next: the other reports in spec section 5, in the order
+   species) built 08/12/2026 and live; charts added 09/12/2026 (`src/core/calc/feed-charts.ts`,
+   `src/components/reports/feed-charts.tsx`). The weight chart's dates are now to scale. Next: the other reports in spec section 5, in the order
    the owner picks. Code: `src/modules/reports/` (queries and export tables), `src/core/calc/feed-report.ts` and
    `report-period.ts` (pure, unit-tested), `src/components/reports/`, pages under `src/app/(app)/reports/`.
    Excel uses `write-excel-file` (chosen over exceljs, which is unmaintained with open high-severity advisories).
