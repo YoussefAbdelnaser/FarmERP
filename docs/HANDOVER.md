@@ -1,6 +1,6 @@
 # Farm ERP: handover for the VS Code coding agent
 
-Written 07/12/2026, updated 08/12/2026. Read this whole file before changing code. It lives in the repo at
+Written 07/12/2026, updated 08/12/2026 (reports framework and feed report). Read this whole file before changing code. It lives in the repo at
 `docs/HANDOVER.md`.
 
 ## 1. Who and what
@@ -83,9 +83,9 @@ New migrations: create them with `npx prisma migrate dev --create-only` against 
 - **Money:** `decimal.js` everywhere (`src/core/money.ts`). Never use JS floats for money or quantities.
   Money 2 dp, unit costs 4 dp, quantities 3 dp. Half-up rounding.
 - **Dates:** calendar dates in Africa/Cairo, shown DD/MM/YYYY (`src/core/dates.ts`).
-- **Tests:** Vitest 5 with two projects: `npm run test:unit` and `npm run test:integration` (needs
-  `TEST_DATABASE_URL` pointing at `farm_erp_test`; it runs `migrate deploy` there). Also `npm run typecheck`,
-  `npm run lint`.
+- **Tests:** Vitest 5 with two projects (`server-only` is aliased to an empty module so read models can be tested): `npm run test:unit` and `npm run test:integration` (needs
+  `TEST_DATABASE_URL` pointing at `farm_erp_test`; it runs `migrate deploy` there). Also `npm run typecheck`
+  (runs `next typegen` first, so it works on a fresh clone), `npm run lint`.
 
 ## 4. Architecture
 
@@ -155,16 +155,19 @@ PostgreSQL (prisma/)             schema + migrations incl. integrity triggers
 | 3 Money | Done, live | Sales of animals/stock/crops, payments in and out with invoice matching, pay supplier, expenses (or capitalised to a group), money moves, land leases and rent billing, customer/supplier statements |
 | Owner's own edits (24-25/11) | Live | Optional age, simpler feed names, inventory edit/delete/price, nutrition fields removed from the item form, kg-to-ton feeding, pay-supplier page |
 | 4 Payroll, vet, land/crops | Not started | Pages are placeholders |
-| 5 Reports, notifications, imports | Not started | `/reports` is a placeholder ("Phase 5") |
+| 5 Reports, notifications, imports | Started 08/12/2026 | Report framework (reports centre, URL filters, period comparison, Excel/CSV export, A4 print) and Report 1: feed by batch and species (`/reports/feed`); batch detail page `/livestock/groups/[id]`; animal cost split into feed by ingredient and other. Other reports listed as "Planned" |
 
-Placeholder pages as of 25/11/2026: `/reports`, `/payroll`, `/veterinary`, `/land`, `/notifications` (land leases live under Sales). Check before starting.
-68 tests passed at the end of Phase 3. Anything after 25/11/2026 was done by the owner on the PC and is not
+Placeholder pages as of 08/12/2026: `/payroll`, `/veterinary`, `/land`, `/notifications` (land leases live under Sales). Check before starting.
+68 tests passed at the end of Phase 3; 93 after the feed report (37 unit, 56 integration). Anything after 25/11/2026 was done by the owner on the PC and is not
 recorded here: inspect the code.
 
 ## 8. Open work
 
-1. **Reports & Analytics section**, starting with the feed report by batch and species (agreed 08/12/2026):
-   `docs/specs/reports-analytics.md`.
+1. **Reports & Analytics section** (`docs/specs/reports-analytics.md`): framework and Report 1 (feed by batch and
+   species) built 08/12/2026, waiting for the owner's review. Next: the other reports in spec section 5, in the order
+   the owner picks. Code: `src/modules/reports/` (queries and export tables), `src/core/calc/feed-report.ts` and
+   `report-period.ts` (pure, unit-tested), `src/components/reports/`, pages under `src/app/(app)/reports/`.
+   Excel uses `write-excel-file` (chosen over exceljs, which is unmaintained with open high-severity advisories).
 2. Phase 4 (payroll, vet, land/crops) and the rest of Phase 5 will be agreed in the chat and handed over as specs.
 
 ## 9. How to work

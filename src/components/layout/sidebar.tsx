@@ -61,7 +61,7 @@ export function Sidebar({ allowed, farmName }: { allowed: string[]; farmName: st
       <Button variant="ghost" size="icon" className="lg:hidden" aria-label={tc("openMenu")} onClick={() => setOpen(true)}>
         <Menu />
       </Button>
-      <aside className="fixed inset-y-0 start-0 z-30 hidden w-60 border-e bg-sidebar lg:block">
+      <aside className="fixed inset-y-0 start-0 z-30 hidden w-60 border-e bg-sidebar lg:block print:!hidden">
         {brand}
         <div className="h-[calc(100%-3.5rem)] overflow-y-auto">{nav}</div>
       </aside>

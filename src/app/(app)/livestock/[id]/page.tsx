@@ -1,7 +1,10 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { requirePermission, can } from "@/core/auth/session";
 import { getAnimal } from "@/modules/livestock/queries";
+import { animalFeedByIngredient } from "@/modules/livestock/costs";
+import { roundMoney, sum } from "@/core/money";
 import { prisma } from "@/core/db";
 import { formatDate } from "@/core/dates";
 import { formatMoney, formatNumber } from "@/lib/format";
@@ -26,10 +29,12 @@ export default async function AnimalPage({ params }: { params: Promise<{ id: str
   const found = await getAnimal(id);
   if (!found) notFound();
   const { animal: a, row } = found;
-  const [t, tc, tn, locale, breeds] = await Promise.all([
+  const [t, tc, tn, locale, breeds, feed] = await Promise.all([
     getTranslations("animal"), getTranslations("common"), getTranslations("nav"), getLocale(),
     prisma.breed.findMany({ where: { speciesId: a.speciesId, deletedAt: null }, orderBy: { name: "asc" } }),
+    animalFeedByIngredient(prisma, a.id),
   ]);
+  const otherCost = roundMoney(row.operating.minus(sum(feed.map((x) => x.cost))));
   const showMoney = can(user, "finance.view_amounts");
   const m = (v: Parameters<typeof formatMoney>[0]) => (v === null || v === undefined ? "—" : showMoney ? formatMoney(v, locale) : "•••");
   const n = (v: Parameters<typeof formatNumber>[0], dp = 0) => (v === null || v === undefined ? "—" : formatNumber(v, locale, dp));
@@ -68,7 +73,7 @@ export default async function AnimalPage({ params }: { params: Promise<{ id: str
           <CardContent>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
               <dt className="text-muted-foreground">{t("species")}</dt><dd>{locale === "ar" ? a.species.nameAr ?? a.species.name : a.species.name}</dd>
-              <dt className="text-muted-foreground">{t("group")}</dt><dd>{a.currentGroup?.code ?? "—"}</dd>
+              <dt className="text-muted-foreground">{t("group")}</dt><dd>{a.currentGroup ? <Link className="hover:underline" dir="ltr" href={`/livestock/groups/${a.currentGroup.id}`}>{a.currentGroup.code}</Link> : "—"}</dd>
               <dt className="text-muted-foreground">{t("sex")}</dt><dd>{t(a.sex === "MALE" ? "male" : "female")}</dd>
               <dt className="text-muted-foreground">{t("breed")}</dt><dd>{a.breed?.name ?? "—"}</dd>
               <dt className="text-muted-foreground">{t("arrived")}</dt><dd dir="ltr" className="text-start">{formatDate(a.purchaseDate)}</dd>
@@ -79,6 +84,25 @@ export default async function AnimalPage({ params }: { params: Promise<{ id: str
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader><CardTitle>{t("costBreakdown")}</CardTitle></CardHeader>
+        <Table>
+          <TBody>
+            <tr><TD>{t("acquisition")}</TD><TD /><TD className="text-end tabular-nums rtl:text-left" dir="ltr">{m(row.acquisition)}</TD></tr>
+            {feed.map((x) => (
+              <tr key={x.ingredientId}>
+                <TD>{t("feedCost", { name: locale === "ar" && x.nameAr ? x.nameAr : x.name })}</TD>
+                <TD className="text-end tabular-nums text-muted-foreground rtl:text-left" dir="ltr">{t("feedKg", { kg: n(x.kg, 1) })}</TD>
+                <TD className="text-end tabular-nums rtl:text-left" dir="ltr">{m(x.cost)}</TD>
+              </tr>
+            ))}
+            <tr><TD>{t("otherCost")}</TD><TD /><TD className="text-end tabular-nums rtl:text-left" dir="ltr">{m(otherCost)}</TD></tr>
+            <tr className="bg-muted/40 font-semibold"><TD>{t("totalCost")}</TD><TD /><TD className="text-end tabular-nums rtl:text-left" dir="ltr">{m(row.totalCost)}</TD></tr>
+          </TBody>
+        </Table>
+        <p className="p-4 pt-2 text-xs text-muted-foreground">{t("splitNote")}</p>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

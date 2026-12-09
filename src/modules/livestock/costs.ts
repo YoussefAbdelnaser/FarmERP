@@ -61,3 +61,35 @@ export async function animalTotalCosts(db: Client, animalIds: string[], opts: { 
     return [a.id, { acquisition, operating, total: acquisition.plus(operating) }];
   }));
 }
+
+/**
+ * An animal's share of group feed, by ingredient: each day's feeding cost of every group the animal was in,
+ * split equally among the animals present that day (the same rule as allocatedGroupCosts, so the feed part
+ * here plus "other" equals the animal's operating cost). Feeding entries are always verified.
+ */
+export async function animalFeedByIngredient(db: Client, animalId: string): Promise<{ ingredientId: string; name: string; nameAr: string | null; kg: Decimal; cost: Decimal }[]> {
+  const rows = await db.$queryRaw<{ ingredientId: string; name: string; nameAr: string | null; kg: string; cost: string }[]>`
+    WITH feed AS (
+      SELECT r."groupId", r."feedDate" AS day, l."ingredientId", SUM(l."actualQty") AS kg, SUM(COALESCE(l."totalCost", 0)) AS cost
+      FROM "feeding_run_lines" l JOIN "feeding_runs" r ON r."id" = l."runId"
+      WHERE r."groupId" IN (SELECT "groupId" FROM "animal_group_memberships" WHERE "animalId" = ${animalId}::uuid)
+      GROUP BY 1, 2, 3
+    ),
+    heads AS (
+      SELECT g."groupId", g.day, COUNT(*) AS n
+      FROM (SELECT DISTINCT "groupId", day FROM feed) g
+      JOIN "animal_group_memberships" m ON m."groupId" = g."groupId" AND m."fromDate" <= g.day AND (m."toDate" IS NULL OR m."toDate" > g.day)
+      GROUP BY 1, 2
+    )
+    SELECT f."ingredientId" AS "ingredientId", i."name", i."nameAr",
+      SUM(f.kg / h.n)::text AS kg, SUM(f.cost / h.n)::text AS cost
+    FROM feed f
+    JOIN heads h ON h."groupId" = f."groupId" AND h.day = f.day
+    JOIN "animal_group_memberships" m ON m."animalId" = ${animalId}::uuid AND m."groupId" = f."groupId"
+      AND m."fromDate" <= f.day AND (m."toDate" IS NULL OR m."toDate" > f.day)
+    JOIN "feed_ingredients" fi ON fi."id" = f."ingredientId"
+    JOIN "inventory_items" i ON i."id" = fi."itemId"
+    GROUP BY 1, 2, 3
+    ORDER BY i."name"`;
+  return rows.map((r) => ({ ingredientId: r.ingredientId, name: r.name, nameAr: r.nameAr, kg: d(r.kg), cost: d(r.cost) }));
+}
